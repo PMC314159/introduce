@@ -14,13 +14,7 @@ const presets={
  sad:{end:'더 이상 사용하지 않는 번호입니다.',note:'예약 문자를 읽은 뒤, 아래에 적은 답장이 자동으로 타이핑되고 번호 사용 중지 알림이 표시됩니다.'},
  horror:{end:'',note:'예약 문자를 모두 읽으면, 방금 수신한 “왜 이제 읽어?”가 도착합니다.'},
  warm:{end:'',note:'예약 문자 뒤에 “오늘은 돌아가도 되는 날이라며.”, “문 좀 열어 줘.”가 차례로 도착합니다.'},
- linger:{end:'메시지가 삭제되었습니다.',note:'예약 메시지를 모두 확인한 뒤 입력 표시가 나타났다가 사라지고, 삭제된 메시지 한 줄이 남습니다.'},christmasWish:{end:'',messages:['이 문자가 도착하면
-크리스마스가 시작됐겠네.','추운 날엔 따뜻하게 입고,
-좋아하는 걸 챙겨 먹어.'],message3:'메리 크리스마스.
-올해도 제일 먼저 말해 주고 싶었어.',message4:'오늘 하루는 네가 많이 웃었으면 좋겠다.',note:'예약된 크리스마스 안부 뒤로 첫 번째 축하 인사와 바람이 도착합니다.'},christmasGift:{end:'',messages:['크리스마스 선물은
-미리 준비해 뒀어.','문 앞에 두고 갈 테니까
-너무 늦게 열어 보지는 마.'],message3:'선물은 잘 받았어?',message4:'사실 하나 더 있어.
-문 좀 열어 줘.',note:'예약된 선물 안내 뒤로 새로운 문자가 도착하고, 문 앞에 찾아온 사람이 드러납니다.'}
+ linger:{end:'메시지가 삭제되었습니다.',note:'예약 메시지를 모두 확인한 뒤 입력 표시가 나타났다가 사라지고, 삭제된 메시지 한 줄이 남습니다.'},christmasWish:{end:'',messages:['이 문자가 도착하면'+String.fromCharCode(10)+'크리스마스가 시작됐겠네.','추운 날엔 따뜻하게 입고,'+String.fromCharCode(10)+'좋아하는 걸 챙겨 먹어.'],message3:'메리 크리스마스.'+String.fromCharCode(10)+'올해도 제일 먼저 말해 주고 싶었어.',message4:'오늘 하루는 네가 많이 웃었으면 좋겠다.',note:'예약된 크리스마스 안부 뒤로 첫 번째 축하 인사와 바람이 도착합니다.'},christmasGift:{end:'',messages:['크리스마스 선물은'+String.fromCharCode(10)+'미리 준비해 뒀어.','문 앞에 두고 갈 테니까'+String.fromCharCode(10)+'너무 늦게 열어 보지는 마.'],message3:'선물은 잘 받았어?',message4:'사실 하나 더 있어.'+String.fromCharCode(10)+'문 좀 열어 줘.',note:'예약된 선물 안내 뒤로 새로운 문자가 도착하고, 문 앞에 찾아온 사람이 드러납니다.'}
 };
 let exportElapsed=0,exportPrevious=0,finishExport=null,exportTrack=null;
 let motionKey='',motionStarted=0,motionAge=1000,motionRaf=0;
