@@ -31,7 +31,53 @@ function text(s,x,y,size=20,color='#2b2933',align='left'){ctx.font=phoneFont(siz
 function lines(s,w,size){ctx.font=phoneFont(size);const a=[];for(const p of s.split('\n')){let row='';for(const ch of p){if(ctx.measureText(row+ch).width>w){a.push(row);row=''}row+=ch}a.push(row)}return a}
 function fit(s,x,y,w,maxHeight,size=24,color='#2b2933'){while(lines(s,w,size).length*size*1.5>maxHeight&&size>13)size--;lines(s,w,size).forEach((l,i)=>text(l,x,y+i*size*1.5,size,color))}
 function dateLabel(s){return(s||'----.--.--').replaceAll('-','.')}function lockDate(arrival,type){if(type!=='lock'||!arrival)return arrival;const date=new Date(arrival+'T00:00:00Z');date.setUTCDate(date.getUTCDate()-1);return date.toISOString().slice(0,10)}
-function imageAt(img,x,y,w,h,key){const zoom=Number($(key+'Zoom').value)||1,dx=Number($(key+'X').value)||0,dy=Number($(key+'Y').value)||0,f=Math.max(w/img.width,h/img.height)*zoom;ctx.drawImage(img,x+(w-img.width*f)/2+dx*w/100,y+(h-img.height*f)/2+dy*h/100,img.width*f,img.height*f)}
+function imageAt(img,x,y,w,h,key,target=ctx){const zoom=Number($(key+'Zoom').value)||1,dx=Number($(key+'X').value)||0,dy=Number($(key+'Y').value)||0,f=Math.max(w/img.width,h/img.height)*zoom;target.drawImage(img,x+(w-img.width*f)/2+dx*w/100,y+(h-img.height*f)/2+dy*h/100,img.width*f,img.height*f)}
+const sceneBlurCanvas=document.createElement('canvas'),sceneBlurContext=sceneBlurCanvas.getContext('2d');
+let sceneBlurCacheKey='';
+const hasCanvasBlur=(()=>{if(!('filter' in ctx))return false;const probe=document.createElement('canvas');probe.width=probe.height=9;const c=probe.getContext('2d');c.filter='blur(2px)';c.fillRect(4,4,1,1);return c.getImageData(3,4,1,1).data[3]>0})();
+function boxBlurPass(source,target,w,h,r,horizontal){
+ const length=horizontal?w:h,count=horizontal?h:w,stride=horizontal?4:w*4,size=r*2+1;
+ for(let line=0;line<count;line++){
+  const base=horizontal?line*w*4:line*4;
+  let red=0,green=0,blue=0,alpha=0;
+  for(let offset=-r;offset<=r;offset++){const i=base+Math.max(0,Math.min(length-1,offset))*stride;red+=source[i];green+=source[i+1];blue+=source[i+2];alpha+=source[i+3]}
+  for(let position=0;position<length;position++){
+   const i=base+position*stride;
+   target[i]=red/size;target[i+1]=green/size;target[i+2]=blue/size;target[i+3]=alpha/size;
+   const add=base+Math.min(length-1,position+r+1)*stride,remove=base+Math.max(0,position-r)*stride;
+   red+=source[add]-source[remove];green+=source[add+1]-source[remove+1];blue+=source[add+2]-source[remove+2];alpha+=source[add+3]-source[remove+3];
+  }
+ }
+}
+function blurScenePixels(image,sigma){
+ const {width:w,height:h,data}=image;
+ let source=new Float32Array(data.length),target=new Float32Array(data.length);
+ // Blur premultiplied colors so transparent uploads keep clean edges.
+ for(let i=0;i<data.length;i+=4){const alpha=data[i+3]/255;source[i]=data[i]*alpha;source[i+1]=data[i+1]*alpha;source[i+2]=data[i+2]*alpha;source[i+3]=data[i+3]}
+ let lower=Math.floor(Math.sqrt(4*sigma*sigma+1));if(lower%2===0)lower--;
+ const upper=lower+2,lowerCount=Math.round((12*sigma*sigma-3*lower*lower-12*lower-9)/(-4*lower-4));
+ for(let pass=0;pass<3;pass++){
+  const radius=((pass<lowerCount?lower:upper)-1)/2;
+  boxBlurPass(source,target,w,h,radius,true);[source,target]=[target,source];
+  boxBlurPass(source,target,w,h,radius,false);[source,target]=[target,source];
+ }
+ for(let i=0;i<data.length;i+=4){const alpha=source[i+3],scale=alpha>0?255/alpha:0;data[i]=source[i]*scale;data[i+1]=source[i+1]*scale;data[i+2]=source[i+2]*scale;data[i+3]=alpha}
+ return image;
+}
+function drawScenePhoto(){
+ if(!scenePhoto)return;
+ const blur=Number($('sceneBlur').value)||0;
+ if(!blur||hasCanvasBlur){ctx.save();if(hasCanvasBlur)ctx.filter='blur('+blur+'px)';imageAt(scenePhoto,0,0,960,1200,'scene');ctx.restore();return}
+ const padding=Math.ceil(blur*3),key=[sceneToken,blur,$('sceneX').value,$('sceneY').value,$('sceneZoom').value].join(':');
+ // Reuse the blurred bitmap during animation and recording; only edits rebuild it.
+ if(key!==sceneBlurCacheKey){
+  sceneBlurCanvas.width=960+padding*2;sceneBlurCanvas.height=1200+padding*2;
+  imageAt(scenePhoto,padding,padding,960,1200,'scene',sceneBlurContext);
+  sceneBlurContext.putImageData(blurScenePixels(sceneBlurContext.getImageData(0,0,sceneBlurCanvas.width,sceneBlurCanvas.height),blur),0,0);
+  sceneBlurCacheKey=key;
+ }
+ ctx.drawImage(sceneBlurCanvas,-padding,-padding);
+}
 function cover(img,w,h){imageAt(img,0,0,w,h,'wall')}
 function hit(x,y,w,h,action){hits.push({x,y,w,h,action})}
 function screenHit(x,y,w,h,action){const b=screenBox,s=b.w/400;hit(b.x+x*s,b.y+y*s,w*s,h*s,action)}
@@ -55,7 +101,7 @@ if(!lock){if(step.type==='notice')popup('알림','예약 메시지 '+reservedMes
 if(composing)renderComposer(h,smart,d);else if(step.type==='autoReply'){const elapsed=now-story().slice(0,index).reduce((a,s)=>a+s.ms,0),draft=$('exportReply').value;renderComposer(h,smart,d,draft.slice(0,Math.floor(draft.length*Math.max(0,Math.min(1,elapsed/(typingDuration()/playbackRate()))))))}if(!smart){ctx.fillStyle='#22222208';for(let y=0;y<h;y+=4)ctx.fillRect(0,y,400,1)}ctx.restore()}
 for(const key of ['avatar','wall','scene']){for(const axis of ['X','Y','Zoom'])$(key+axis).oninput=()=>{stop();if(key==='wall'){index=0;replyState=null;closeComposer()}else if(key==='avatar'&&$('phone').value==='smart'&&index<2)index=2;draw()};$(key+'Reset').onclick=()=>{for(const axis of ['X','Y','Zoom'])$(key+axis).value=axis==='Zoom'?1:0;stop();if(key==='wall')index=0;draw()}}
 $('avatar').onchange=async e=>{const file=e.target.files[0];if(!file)return;const token=++avatarToken,url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(token===avatarToken){avatar=img;draw()}}catch{$('status').textContent='プロ필 사진을 읽지 못했습니다.'}finally{URL.revokeObjectURL(url)}};$('removeAvatar').onclick=()=>{avatarToken++;avatar=null;$('avatar').value='';draw()};
-function draw(now=0){cancelAnimationFrame(motionRaf);const key=$('phone').value+':'+$('preset').value+':'+index;if(key!==motionKey){motionKey=key;motionStarted=performance.now()}motionAge=Math.max(0,(playing||recording)?now-story().slice(0,index).reduce((a,s)=>a+s.ms,0):performance.now()-motionStarted);hits=[];ctx.clearRect(0,0,960,1200);const bg=ctx.createRadialGradient(480,500,20,480,600,760);bg.addColorStop(0,'#38353f');bg.addColorStop(1,'#222127');ctx.fillStyle=bg;ctx.fillRect(0,0,960,1200);if(scenePhoto){ctx.save();ctx.filter='blur('+Number($('sceneBlur').value)+'px)';imageAt(scenePhoto,0,0,960,1200,'scene');ctx.restore()}const smart=$('phone').value==='smart';ctx.save();ctx.shadowColor='#0008';ctx.shadowBlur=40;ctx.shadowOffsetY=22;
+function draw(now=0){cancelAnimationFrame(motionRaf);const key=$('phone').value+':'+$('preset').value+':'+index;if(key!==motionKey){motionKey=key;motionStarted=performance.now()}motionAge=Math.max(0,(playing||recording)?now-story().slice(0,index).reduce((a,s)=>a+s.ms,0):performance.now()-motionStarted);hits=[];ctx.clearRect(0,0,960,1200);const bg=ctx.createRadialGradient(480,500,20,480,600,760);bg.addColorStop(0,'#38353f');bg.addColorStop(1,'#222127');ctx.fillStyle=bg;ctx.fillRect(0,0,960,1200);drawScenePhoto();const smart=$('phone').value==='smart';ctx.save();ctx.shadowColor='#0008';ctx.shadowBlur=40;ctx.shadowOffsetY=22;
 if(smart){round(209,87,542,1026,67,'#a5a6b155','#c8c6d088');ctx.restore();renderScreen({x:220,y:98,w:520,h:1004},true,now);round(416,110,128,33,20,'#08080a')}
 else{const body=ctx.createLinearGradient(221,0,739,0);body.addColorStop(0,'#999ba5');body.addColorStop(.45,'#d6d5dd');body.addColorStop(1,'#9b9ba6');round(221,83,518,1040,65,body,'#e0dde8');ctx.restore();round(237,100,486,1003,52,null,'#7a7886');round(408,124,144,9,5,'#67626f');round(250,157,460,530,34,'#555460','#d9d6e1');renderScreen({x:270,y:179,w:420,h:486},false,now);round(251,700,458,13,6,'#8e8a98','#b7b2bf');round(262,735,119,46,13,'#b9b6c3','#777281');round(579,735,119,46,13,'#b9b6c3','#777281');text('—',321,766,23,'#47414f','center');text('—',639,766,23,'#47414f','center');round(414,724,132,104,28,'#9c98a7','#767080');round(444,747,72,59,16,'#d8d3df','#777181');text('OK',480,782,19,'#44404d','center');round(262,791,119,39,12,'#b9b6c3','#777281');round(579,791,119,39,12,'#b9b6c3','#777281');text('☎',321,818,23,'#585e64','center');text('⏻',639,818,22,'#78616b','center');hit(262,791,119,39,openReply);hit(579,791,119,39,reset);hit(414,724,132,104,advance);hit(262,735,119,46,()=>{if(current().type==='message')openReply()});hit(579,735,119,46,advance);
 const keys=[['1','∞'],['2','abc'],['3','def'],['4','ghi'],['5','jkl'],['6','mno'],['7','pqrs'],['8','tuv'],['9','wxyz'],['*','·,'],['0','+'],['#','⌂']];for(let i=0;i<12;i++){const x=260+(i%3)*149,y=851+Math.floor(i/3)*56;round(x,y,140,48,12,'#c8c4d0','#797181');text(keys[i][0],x+25,y+33,30,'#44404e');text(keys[i][1],x+64,y+30,17,'#51495c')}}const credit=$('commissionCredit').value.trim();if(credit){ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=5;text(credit,930,1168,16,'#eeeeef','right');ctx.restore()}syncControls();if(!playing&&!recording&&!composing&&smart&&motionAge<(650)&&['notification','message','replyEnd'].includes(current().type))motionRaf=requestAnimationFrame(()=>draw())}
