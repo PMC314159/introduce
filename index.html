@@ -116,7 +116,23 @@ function popup(title,body,h,smart,action=advance){
  const l=popupLayout(title,body,h),{left,top,width,height,padding}=l;ctx.fillStyle='#17131e55';ctx.fillRect(0,0,400,h);round(left,top,width,height,smart?19:6,smart?'#f4f2f8':'#dadde5','#95939f');
  drawNoticeBlock(l.heading,200,top+padding,'#2a2732','center');const bodyY=top+padding+l.heading.height+10;drawNoticeBlock(l.message,left+padding,bodyY);const buttonY=bodyY+l.message.height+14,buttonX=139;round(buttonX,buttonY,122,l.buttonHeight,smart?12:4,'#f2f1f6','#9b98a455');drawNoticeBlock(l.button,200,buttonY+(l.buttonHeight-l.button.height)/2,'#302c38','center');screenHit(buttonX,buttonY,122,l.buttonHeight,action);
 }
-function profile(x,y,r){ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.clip();if(avatar){ctx.fillStyle='#d8d8df';ctx.fillRect(x-r,y-r,r*2,r*2);imageAt(avatar,x-r,y-r,r*2,r*2,'avatar')}else{ctx.fillStyle='#9999a3';ctx.fillRect(x-r,y-r,r*2,r*2);text(($('sender').value||'?')[0],x,y+r*.35,r,'#fff','center')}ctx.restore()}
+const profileSegmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+function firstProfileSymbol(name){
+ const value=name.trim()||'?';if(profileSegmenter)return profileSegmenter.segment(value)[Symbol.iterator]().next().value.segment;
+ const points=Array.from(value);let symbol=points[0],i=1;
+ if(/\p{Regional_Indicator}/u.test(symbol)&&points[i]&&/\p{Regional_Indicator}/u.test(points[i]))symbol+=points[i++];
+ while(i<points.length){if(/[\p{Mark}\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/u.test(points[i]))symbol+=points[i++];else if(points[i]==='\u200d'&&points[i+1]){symbol+=points[i]+points[i+1];i+=2}else break}
+ return symbol;
+}
+function drawProfileInitial(label,x,y,r){
+ const font=size=>`${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+ ctx.save();ctx.textAlign='center';ctx.textBaseline='alphabetic';let size=r;ctx.font=font(size);let m=ctx.measureText(label);
+ const width=Math.max(m.width,m.actualBoundingBoxLeft+m.actualBoundingBoxRight||0),height=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent||size,scale=Math.min(1,r*1.6/Math.max(1,width),r*1.6/Math.max(1,height));
+ if(scale<1){size*=scale;ctx.font=font(size);m=ctx.measureText(label)}
+ const left=Number.isFinite(m.actualBoundingBoxLeft)?m.actualBoundingBoxLeft:m.width/2,right=Number.isFinite(m.actualBoundingBoxRight)?m.actualBoundingBoxRight:m.width/2,ascent=Number.isFinite(m.actualBoundingBoxAscent)?m.actualBoundingBoxAscent:size*.8,descent=Number.isFinite(m.actualBoundingBoxDescent)?m.actualBoundingBoxDescent:size*.2;
+ ctx.fillStyle='#fff';ctx.fillText(label,x+(left-right)/2,y+(ascent+descent>0?(ascent-descent)/2:size*.3));ctx.restore();
+}
+function profile(x,y,r){ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.clip();if(avatar){ctx.fillStyle='#d8d8df';ctx.fillRect(x-r,y-r,r*2,r*2);imageAt(avatar,x-r,y-r,r*2,r*2,'avatar')}else{ctx.fillStyle='#9999a3';ctx.fillRect(x-r,y-r,r*2,r*2);drawProfileInitial(firstProfileSymbol($('sender').value),x,y,r)}ctx.restore()}
 function messageScale(){return (Number($('messageTextScale').value)||100)/100}
 function bubbleLayout(message,size=bubbleSize){const width=Number($('bubbleWidth').value)||300,padding=Number($('bubblePadding').value)||12,rows=lines(message,width-32,size),lineHeight=size*1.45;return{width,height:rows.length*lineHeight+padding*2,rows,lineHeight,size}}
 function drawBubbleLabel(layout,x,y){
